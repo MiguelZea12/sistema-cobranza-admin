@@ -1,4 +1,5 @@
 'use client';
+import { listarCobradores, eliminarCobrador, guardarCobrador } from '@/lib/api';
 
 import { Trash2, Plus, Edit, Map } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -26,10 +27,7 @@ export default function CobradoresPage() {
   const fetchCobradores = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`/api/cobradores?periodo=${periodo}`);
-      if (!response.ok) throw new Error('Error al cargar cobradores');
-      const data = await response.json();
-      setCobradores(data);
+      setCobradores(await listarCobradores(periodo));
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -41,8 +39,7 @@ export default function CobradoresPage() {
     if (!confirm('¿Estás seguro de eliminar este cobrador?')) return;
     
     try {
-      const response = await fetch(`/api/cobradores?id=${id}`, { method: 'DELETE' });
-      if (!response.ok) throw new Error('Error al eliminar');
+      await eliminarCobrador(id);
       fetchCobradores();
     } catch (err: any) {
       alert(err.message);
@@ -74,17 +71,8 @@ export default function CobradoresPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const response = await fetch('/api/cobradores', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...formData,
-          id: editingCobrador?.id
-        })
-      });
+      await guardarCobrador({ ...formData, id: editingCobrador?.id });
 
-      if (!response.ok) throw new Error('Error al guardar');
-      
       setShowModal(false);
       fetchCobradores();
     } catch (err: any) {

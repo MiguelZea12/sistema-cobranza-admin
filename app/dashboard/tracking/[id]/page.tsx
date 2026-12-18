@@ -1,4 +1,5 @@
 'use client';
+import { listarUsuarios, sesionesTracking } from '@/lib/api';
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -129,9 +130,7 @@ export default function CobradorTrackingPage() {
 
   const loadCobradorInfo = async () => {
     try {
-      const response = await fetch('/api/usuarios');
-      if (!response.ok) throw new Error('Error al cargar información');
-      const data = await response.json();
+      const data: any[] = await listarUsuarios();
       const cobrador = data.find((c: any) => c.id === cobradorId);
       if (cobrador) {
         setCobradorInfo({
@@ -147,18 +146,7 @@ export default function CobradorTrackingPage() {
   const loadTracking = async () => {
     try {
       setLoading(true);
-      const response = await fetch(
-        `/api/tracking?userId=${cobradorId}&date=${date}`
-      );
-
-      if (!response.ok) {
-        throw new Error('Error al obtener datos');
-      }
-
-      const data = await response.json();
-      if (data.success) {
-        setSessions(data.data);
-      }
+      setSessions(await sesionesTracking(cobradorId, date));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error desconocido';
       setError(message);

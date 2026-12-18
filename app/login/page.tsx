@@ -3,11 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogIn } from 'lucide-react';
-import { signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '@/lib/firebase/client';
+import { iniciarSesion, ApiError } from '@/lib/api';
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
+  const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -19,37 +18,13 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user;
-
-      // Cargar perfil completo desde Firestore (sucursal, caja, cobrador, usuario)
-      let perfil: Record<string, any> = {
-        uid: user.uid,
-        email: user.email,
-        displayName: user.displayName || user.email,
-      };
-      try {
-        const profileRes = await fetch(`/api/auth/profile?email=${encodeURIComponent(user.email || '')}`);
-        if (profileRes.ok) {
-          const profileData = await profileRes.json();
-          if (profileData.usuario) {
-            perfil = { ...perfil, ...profileData.usuario };
-          }
-        }
-      } catch {
-        // Continuar sin perfil extendido
-      }
-
-      localStorage.setItem('user', JSON.stringify(perfil));
-      router.push('/dashboard');
+      const user = await iniciarSesion(usuario.trim(), password);
+      router.push(user.rol === 'cajero' ? '/dashboard/cobrar' : '/dashboard');
     } catch (err: any) {
-      console.error('Error:', err);
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
-        setError('Correo o contraseña incorrectos');
-      } else if (err.code === 'auth/invalid-email') {
-        setError('Correo electrónico inválido');
+      if (err instanceof ApiError && err.status > 0) {
+        setError(err.message); // "Usuario o contraseña incorrectos", "Demasiados intentos...", empresa inactiva
       } else {
-        setError('Error al iniciar sesión: ' + err.message);
+        setError('No se pudo conectar con el servidor');
       }
     } finally {
       setLoading(false);
@@ -82,16 +57,17 @@ export default function LoginPage() {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Correo electrónico
+                Usuario
               </label>
               <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                type="text"
+                value={usuario}
+                onChange={(e) => setUsuario(e.target.value)}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 required
                 autoFocus
-                placeholder="tu@email.com"
+                placeholder="usuario"
+                autoComplete="username"
               />
             </div>
 

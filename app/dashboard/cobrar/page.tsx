@@ -1,4 +1,5 @@
 'use client';
+import { registrarCobro, subirImagenCobro, listarClientes, obtenerCliente } from '@/lib/api';
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
@@ -24,8 +25,6 @@ const TIPOS_TARJETA = [
   'Visa Electron', 'Discovery', 'Alia',
 ];
 
-const CLOUDINARY_CLOUD_NAME = 'dck3chn5v';
-const CLOUDINARY_UPLOAD_PRESET = 'cobranza_app';
 const ITEMS_PER_PAGE = 30;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -69,20 +68,6 @@ function agruparClientesPorCedula(clientesRaw: Cliente[]): Cliente[] {
     }
   });
   return Array.from(map.values());
-}
-
-async function uploadToCloudinary(file: File): Promise<string> {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
-  formData.append('folder', 'cobros');
-  const res = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
-    { method: 'POST', body: formData }
-  );
-  if (!res.ok) throw new Error('No se pudo subir la imagen');
-  const data = await res.json();
-  return data.secure_url as string;
 }
 
 // ─── Componente ClienteCard ───────────────────────────────────────────────────
@@ -333,149 +318,37 @@ function CobroModal({
       let imageUrl: string | undefined;
       if (imageFile) {
         setUploadingImage(true);
-        try { imageUrl = await uploadToCloudinary(imageFile); }
+        try { imageUrl = await subirImagenCobro(imageFile); }
         catch { /* continuar sin imagen */ }
         finally { setUploadingImage(false); }
       }
-
-      // Obtener datos del usuario desde localStorage
-      let createdBy: string | undefined;
-      let sucursal: string | undefined;
-      let caja: string | undefined;
-      let cobrador: string | undefined;
-      try {
-        const userJson = localStorage.getItem('user');
-        if (userJson) {
-          const user = JSON.parse(userJson);
-          createdBy = user.usuario || user.email || undefined;
-          sucursal = user.sucursal || undefined;
-          caja = user.caja || undefined;
-          cobrador = user.cobrador || undefined;
-        }
-      } catch { /* ignorar */ }
-
-      // Calcular contratos actualizados
-      const hoy = new Date();
-      let contratosActualizados = cliente.contratos ? [...cliente.contratos] : [];
-
-      if (contratoSeleccionado && letrasPagadasArray.length > 0) {
-        contratosActualizados = contratosActualizados.map((contrato) => {
-          if (contrato.transaccion !== contratoSeleccionado.transaccion) return contrato;
-          const letrasActualizadas = (contrato.letras || []).map((letra) => {
-            const lp = letrasPagadasArray.find((x) => x.numero === letra.numero);
-            if (!lp) return letra;
-            const nuevoPago = Math.round((letra.pago + lp.monto) * 100) / 100;
-            const nuevoPendiente = Math.max(0, Math.round((letra.valor - nuevoPago) * 100) / 100);
-            let nuevoEstado: LetraContrato['estado'] = letra.estado;
-            if (nuevoPendiente <= 0) nuevoEstado = 'pagado';
-            else if (nuevoPago > 0) nuevoEstado = 'parcial';
-            return { ...letra, pago: nuevoPago, pendiente: nuevoPendiente, estado: nuevoEstado };
-          });
-          let sv = 0, spv = 0, lpc = 0;
-          letrasActualizadas.forEach((l) => {
-            if (l.estado === 'pagado') { lpc++; return; }
-            if (Math.round(l.pendiente * 100) > 0) {
-              const fv = l.fechaVencimiento ? new Date(l.fechaVencimiento) : null;
-              if (fv && fv < hoy) sv += l.pendiente;
-              else spv += l.pendiente;
-            }
-          });
-          return {
-            ...contrato,
-            linea: contratoSeleccionado.linea || contrato.linea,
-            letras: letrasActualizadas,
-            pago: (contrato.pago || 0) + montoTotal,
-            saldoVencido: sv,
-            saldoPorVencer: spv,
-            letrasPagadas: lpc,
-            fechaUltimoPago: new Date() as any,
-            montoUltimoPago: montoTotal,
-          };
-        });
-      }
-
-      let nuevoSaldoVencido = 0, nuevoSaldoPorVencer = 0;
-      contratosActualizados.forEach((c) => {
-        nuevoSaldoVencido += c.saldoVencido || 0;
-        nuevoSaldoPorVencer += c.saldoPorVencer || 0;
-      });
-      const nuevoSaldoPendiente = contratosActualizados.reduce(
-        (sum, c) => sum + ((c.totalContrato || 0) - (c.pago || 0) - (c.nc || 0)),
-        0,
-      );
-
-      const saldoAnterior = contratoSeleccionado
-        ? (contratoSeleccionado.totalContrato || 0)
-          - (contratoSeleccionado.pago || 0)
-          - (contratoSeleccionado.nc || 0)
-        : cliente.saldoPendiente;
-      const saldoNuevo = saldoAnterior - montoTotal;
 
       const datosCheque =
         formaPago === 'cheque'
           ? {
               banco: chequeBanco === 'Otros' ? chequeBancoOtro.trim() : chequeBanco,
-              numeroCheque: chequeNumero.trim(),
+              numero: chequeNumero.trim(),
               valor: montoTotal,
             }
           : undefined;
 
-      // Obtener linea del cliente o de los contratos actualizados
-      const contratoActualizado = contratosActualizados?.find(
-        (c) => c.transaccion === contratoSeleccionado?.transaccion
-      );
-      const contratoLinea 
-        = contratoActualizado?.linea 
-        || cliente.contratos?.find((c) => c.transaccion === contratoSeleccionado?.transaccion)?.linea
-        || contratoSeleccionado?.linea;
-
-      const payload = {
+      // El usuario, la sucursal, la caja y el cobrador los toma el servidor del token; los saldos los calcula él también.
+      // El uuid permite reintentar sin duplicar el cobro si la respuesta se pierde.
+      await registrarCobro({
+        uuid: `panel_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
         clienteId: cliente.id,
-        clienteCedula: cliente.cedula,
-        clienteNombre: cliente.nombre,
+        contratoId: contratoSeleccionado?.transaccion,
+        letrasPagadas: letrasPagadasArray,
         monto: montoTotal,
-        saldoAnterior,
-        saldoNuevo,
         formaPago,
         observaciones: observaciones || undefined,
         imageUrl,
-        contratoId: contratoSeleccionado?.transaccion,
-        contratoReferencia: contratoSeleccionado?.referencia,
-        contratoLinea,
-        contratoSucursal: contratoSeleccionado?.sucursal, // Sucursal del contrato (ID numérico de SQL)
-        letrasPagadas: letrasPagadasArray,
-        totalLetras: contratoSeleccionado?.totalLetras,
         datosCheque,
         tipoTarjeta: formaPago === 'tarjeta' ? tipoTarjeta : undefined,
-        createdBy,
-        sucursal,
-        caja,
-        cobrador,
-        contratosActualizados,
-        nuevoSaldoPendiente,
-        nuevoSaldoVencido,
-        nuevoSaldoPorVencer,
-      };
-
-      const res = await fetch('/api/cobros', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
       });
 
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Error al registrar el cobro');
-      }
-
-      // Construir cliente actualizado para refrescar la UI
-      const clienteActualizado: Cliente = {
-        ...cliente,
-        saldoPendiente: nuevoSaldoPendiente,
-        saldoVencido: nuevoSaldoVencido,
-        saldoPorVencer: nuevoSaldoPorVencer,
-        contratos: contratosActualizados,
-      };
+      // Cliente con los saldos reales calculados por el servidor
+      const clienteActualizado: Cliente = await obtenerCliente(cliente.id!);
 
       onSuccess(clienteActualizado);
     } catch (err: any) {
@@ -877,10 +750,7 @@ export default function CobrarPage() {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch('/api/clientes');
-      if (!res.ok) throw new Error('Error al cargar clientes');
-      const data = await res.json();
-      setTodos(agruparClientesPorCedula(data.clientes || []));
+      setTodos(agruparClientesPorCedula(await listarClientes()));
     } catch (e: any) {
       setError(e.message);
     } finally {

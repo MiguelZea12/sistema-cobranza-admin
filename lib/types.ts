@@ -13,10 +13,12 @@ export interface Cobrador {
 export interface Usuario {
   id?: string;
   usuario: string;
-  clave: string;
+  clave?: string;       // el backend nunca devuelve la clave
+  activo?: boolean;
+  secuenciaComprobante?: number;
   codigo: number;
   codigoUsuario?: string;
-  email?: string;       // Email de Firebase Auth vinculado a este usuario
+  email?: string;
   rol?: 'admin' | 'cajero'; // Rol del usuario en el panel web
   sucursal?: string;
   caja?: string;
@@ -144,6 +146,7 @@ export interface Cobro {
   syncStatus?: 'pending' | 'synced' | 'error' | 'anulado';
   offlineSync?: boolean;
   anulado?: boolean;
+  anulacionEstado?: 'solicitada' | 'confirmada' | null; // anulación de un cobro ya enviado al ERP
 }
 
 // Desglose de billetes y monedas

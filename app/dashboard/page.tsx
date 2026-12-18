@@ -1,4 +1,5 @@
 'use client';
+import { listarUsuarios, estadisticasDashboard, actividadesDashboard } from '@/lib/api';
 
 import { StatsCard } from '@/components/dashboard/StatsCard';
 import { TopCobradorCard } from '@/components/dashboard/TopCobradorCard';
@@ -62,15 +63,11 @@ export default function DashboardPage() {
     try {
       setLoading(true);
       
-      const [usuariosRes, statsRes, actividadesRes] = await Promise.all([
-        fetch('/api/usuarios', { cache: 'no-store' }),
-        fetch('/api/dashboard/stats', { cache: 'no-store' }),
-        fetch('/api/dashboard/actividades?limit=50', { cache: 'no-store' })
+      const [usuarios, dashStats, acts] = await Promise.all([
+        listarUsuarios(),
+        estadisticasDashboard(),
+        actividadesDashboard(50),
       ]);
-
-      const usuarios = await usuariosRes.json();
-      const dashStats = await statsRes.json();
-      const acts = await actividadesRes.json();
 
       setStats({
         usuarios: Array.isArray(usuarios) ? usuarios.length : 0,

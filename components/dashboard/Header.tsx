@@ -3,8 +3,7 @@
 import { Bell, Search, LogOut, Menu } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { signOut } from 'firebase/auth';
-import { auth } from '@/lib/firebase/client';
+import { cerrarSesionLocal } from '@/lib/api';
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -23,8 +22,7 @@ export function Header({ onMenuClick }: HeaderProps) {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
-      localStorage.removeItem('user');
+      cerrarSesionLocal();
       router.push('/login');
     } catch (error) {
       console.error('Error al cerrar sesión:', error);

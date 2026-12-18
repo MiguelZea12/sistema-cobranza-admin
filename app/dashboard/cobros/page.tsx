@@ -1,4 +1,5 @@
 'use client';
+import { listarUsuarios, listarCobros, editarCobro, anularCobro } from '@/lib/api';
 
 import { DollarSign, Search, Filter, Calendar, User, CreditCard, Image as ImageIcon, X, MapPin, FileText, Hash, Receipt, Printer, Pencil, Ban } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -89,11 +90,8 @@ export default function CobrosPage() {
 
   const fetchUsuarios = async () => {
     try {
-      const res = await fetch('/api/usuarios');
-      if (res.ok) {
-        const data = await res.json();
-        setUsuariosList(data);
-      }
+      // Solo el administrador puede reasignar cobros; para un cajero esta lista no está disponible.
+      setUsuariosList(await listarUsuarios());
     } catch {}
   };
 
@@ -110,18 +108,12 @@ export default function CobrosPage() {
     if (!selectedUser) return;
     setSaving(true);
     try {
-      const res = await fetch('/api/cobros', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: editingCobro.id,
-          createdBy: selectedUser.usuario,
-          cobrador: selectedUser.cobrador || '',
-          caja: selectedUser.caja || '',
-          sucursal: selectedUser.sucursal || '',
-        }),
+      await editarCobro(editingCobro.id, {
+        createdBy: selectedUser.usuario,
+        cobrador: selectedUser.cobrador || '',
+        caja: selectedUser.caja || '',
+        sucursal: selectedUser.sucursal || '',
       });
-      if (!res.ok) throw new Error('Error al guardar');
       setCobros(prev =>
         prev.map(c =>
           c.id === editingCobro.id
@@ -200,17 +192,11 @@ export default function CobrosPage() {
     const tipoTarjeta = editFormaPagoValue === 'tarjeta' ? editTipoTarjeta : null;
 
     try {
-      const res = await fetch('/api/cobros', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: editingFormaPagoCobro.id,
-          formaPago: editFormaPagoValue,
-          datosCheque,
-          tipoTarjeta,
-        }),
+      await editarCobro(editingFormaPagoCobro.id!, {
+        formaPago: editFormaPagoValue,
+        datosCheque: datosCheque ? { banco: datosCheque.banco, numero: datosCheque.numeroCheque, valor: datosCheque.valor } : undefined,
+        tipoTarjeta: tipoTarjeta || undefined,
       });
-      if (!res.ok) throw new Error('Error al guardar forma de pago');
       
       setCobros(prev =>
         prev.map(c =>
@@ -241,23 +227,21 @@ export default function CobrosPage() {
 
     setAnulandoCobro(true);
     try {
-      const res = await fetch('/api/cobros', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: modalAnularCobro,
-          anulado: true,
-        }),
-      });
-      if (!res.ok) throw new Error('Error al anular el cobro');
-      
-      setCobros(prev =>
-        prev.map(c =>
-          c.id === modalAnularCobro
-            ? { ...c, anulado: true, syncStatus: 'anulado' }
-            : c
-        )
-      );
+      const r = await anularCobro(modalAnularCobro);
+
+      if (r.estado === 'solicitada') {
+        // El cobro ya fue enviado al ERP: aquí solo queda la solicitud; el operador debe anular el pago en el ERP.
+        setCobros(prev => prev.map(c => (c.id === modalAnularCobro ? { ...c, anulacionEstado: 'solicitada' } : c)));
+        alert('Este cobro ya fue registrado en el sistema de escritorio. Se envió la solicitud de anulación: un operador debe anular el pago allí. El cobro se marcará como anulado cuando se confirme.');
+      } else {
+        setCobros(prev =>
+          prev.map(c =>
+            c.id === modalAnularCobro
+              ? { ...c, anulado: true, syncStatus: 'anulado' }
+              : c
+          )
+        );
+      }
       setModalAnularCobro(null);
     } catch (err: any) {
       alert('Error anular el cobro: ' + err.message);
@@ -269,9 +253,7 @@ export default function CobrosPage() {
   const fetchCobros = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/cobros');
-      if (!response.ok) throw new Error('Error al cargar cobros');
-      const data = await response.json();
+      const data = await listarCobros();
       setCobros(data);
       
       // Extraer usuarios únicos

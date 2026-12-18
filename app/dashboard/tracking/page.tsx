@@ -1,4 +1,5 @@
 'use client';
+import { listarUsuarios } from '@/lib/api';
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -28,10 +29,7 @@ export default function TrackingPage() {
   const fetchCobradores = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/usuarios');
-      if (!response.ok) throw new Error('Error al cargar cobradores');
-      
-      const data = await response.json();
+      const data: any[] = await listarUsuarios();
       
       // Filtrar solo usuarios que son cobradores
       // Si no existe el campo 'cobradores', mostrar todos los usuarios

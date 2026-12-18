@@ -1,4 +1,5 @@
 'use client';
+import { listarEncajes, eliminarEncaje } from '@/lib/api';
 
 import { Calculator, DollarSign, TrendingUp, TrendingDown, Search, Filter, Calendar, User, Edit2, Trash2, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -53,9 +54,7 @@ export default function EncajesPage() {
   const fetchEncajes = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/encajes');
-      if (!response.ok) throw new Error('Error al cargar encajes');
-      const data = await response.json();
+      const data = await listarEncajes();
       setEncajes(data);
       
       // Extraer usuarios únicos
@@ -150,10 +149,7 @@ export default function EncajesPage() {
     setDeleteLoading(true);
     setDeleteError(null);
     try {
-      const response = await fetch(`/api/encajes/${deletingEncaje.id}`, {
-        method: 'DELETE',
-      });
-      if (!response.ok) throw new Error('Error al eliminar arqueo');
+      await eliminarEncaje(deletingEncaje.id!);
       setEncajes(prev => prev.filter(e => e.id !== deletingEncaje.id));
       setDeletingEncaje(null);
     } catch (err: any) {

@@ -1,4 +1,5 @@
 'use client';
+import { listarUsuarios, desactivarUsuario } from '@/lib/api';
 
 import { Trash2, Pencil, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -21,10 +22,7 @@ export default function UsuariosPage() {
   const fetchUsuarios = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/usuarios');
-      if (!response.ok) throw new Error('Error al cargar usuarios');
-      const data = await response.json();
-      setUsuarios(data);
+      setUsuarios(await listarUsuarios());
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -33,11 +31,10 @@ export default function UsuariosPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('¿Estás seguro de eliminar este usuario?')) return;
+    if (!confirm('¿Desactivar este usuario? Ya no podrá iniciar sesión (sus cobros se conservan).')) return;
     
     try {
-      const response = await fetch(`/api/usuarios?id=${id}`, { method: 'DELETE' });
-      if (!response.ok) throw new Error('Error al eliminar');
+      await desactivarUsuario(id);
       fetchUsuarios();
     } catch (err: any) {
       alert(err.message);
@@ -49,7 +46,7 @@ export default function UsuariosPage() {
     
     let d: Date;
     
-    // Manejar Firebase Timestamp
+    // Manejar marcas de tiempo antiguas
     if (date?.toDate && typeof date.toDate === 'function') {
       d = date.toDate();
     } 
@@ -105,7 +102,7 @@ export default function UsuariosPage() {
               <tr>
                 <th className="px-6 py-3 font-medium text-gray-900">Usuario</th>
                 <th className="px-6 py-3 font-medium text-gray-900">Rol</th>
-                <th className="px-6 py-3 font-medium text-gray-900">Email Firebase</th>
+                <th className="px-6 py-3 font-medium text-gray-900">Correo</th>
                 <th className="px-6 py-3 font-medium text-gray-900">Sucursal</th>
                 <th className="px-6 py-3 font-medium text-gray-900">Caja</th>
                 <th className="px-6 py-3 font-medium text-gray-900">Cobrador</th>

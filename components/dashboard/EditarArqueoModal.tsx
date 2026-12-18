@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { actualizarEncaje } from '@/lib/api';
 import { EncajeCaja, DesgloseDenominaciones, ChequeArqueo } from '@/lib/types';
 import { X, Save, DollarSign, Plus, Trash2 } from 'lucide-react';
 
@@ -123,29 +124,15 @@ export default function EditarArqueoModal({ encaje, isOpen, onClose, onSave }: E
     setError(null);
 
     try {
-      const response = await fetch(`/api/encajes/${encaje.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          totalDeclarado,
-          efectivo,
-          transferencia,
-          cheques: cheques.length > 0 ? cheques : [],
-          totalCheques: cheques.reduce((sum, c) => sum + c.valor, 0),
-          tarjeta,
-          desglose,
-          observaciones,
-        }),
+      // El servidor recalcula el total declarado y la diferencia a partir de lo declarado.
+      const encajeActualizado = await actualizarEncaje(encaje.id!, {
+        efectivo,
+        transferencia,
+        cheques,
+        tarjeta,
+        desglose,
+        observaciones,
       });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Error al actualizar arqueo');
-      }
-
-      const encajeActualizado = await response.json();
       onSave(encajeActualizado);
       onClose();
     } catch (err: any) {

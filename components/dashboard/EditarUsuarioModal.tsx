@@ -1,4 +1,5 @@
 'use client';
+import { listarCobradores, actualizarUsuario } from '@/lib/api';
 
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
@@ -17,7 +18,6 @@ export default function EditarUsuarioModal({ usuario, onClose, onSave }: EditarU
   const [sucursal, setSucursal] = useState('');
   const [caja, setCaja] = useState('');
   const [cobrador, setCobrador] = useState('');
-  const [email, setEmail] = useState('');
   const [rol, setRol] = useState<'admin' | 'cajero'>('cajero');
   const [cobradores, setCobradores] = useState<Cobrador[]>([]);
   const [loading, setLoading] = useState(false);
@@ -29,7 +29,6 @@ export default function EditarUsuarioModal({ usuario, onClose, onSave }: EditarU
       setSucursal(usuario.sucursal || '');
       setCaja(usuario.caja || '');
       setCobrador(usuario.cobrador || '');
-      setEmail(usuario.email || '');
       setRol((usuario.rol as 'admin' | 'cajero') || 'cajero');
     }
   }, [usuario]);
@@ -38,10 +37,7 @@ export default function EditarUsuarioModal({ usuario, onClose, onSave }: EditarU
     const fetchCobradores = async () => {
       try {
         setLoadingCobradores(true);
-        const res = await fetch('/api/cobradores');
-        if (!res.ok) throw new Error('Error al cargar cobradores');
-        const data = await res.json();
-        setCobradores(data);
+        setCobradores(await listarCobradores());
       } catch (err: any) {
         console.error(err.message);
       } finally {
@@ -56,15 +52,7 @@ export default function EditarUsuarioModal({ usuario, onClose, onSave }: EditarU
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/usuarios', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: usuario.id, sucursal, caja, cobrador, email: email.trim() || undefined, rol }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Error al guardar');
-      }
+      await actualizarUsuario(usuario.id, { sucursal, caja, cobrador, rol });
       onSave();
       onClose();
     } catch (err: any) {
@@ -151,23 +139,6 @@ export default function EditarUsuarioModal({ usuario, onClose, onSave }: EditarU
             </p>
           </div>
 
-          {/* Email Firebase Auth */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Email Firebase Auth
-              <span className="ml-1 text-xs text-gray-400 font-normal">(para login web)</span>
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="ej: cajaesmeraldas@cobranza.com"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-            <p className="mt-1 text-xs text-gray-400">
-              Vincula este usuario con una cuenta de Firebase Auth para que sus cobros queden correctamente asignados.
-            </p>
-          </div>
 
           {/* Cobrador */}
           <div>
